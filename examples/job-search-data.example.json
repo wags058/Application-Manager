@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-01-01",
+  "jobs": [
+    {
+      "id": "example-application",
+      "category": "applied",
+      "company": "Example Company",
+      "title": "Software Engineer",
+      "status": "Submitted",
+      "appliedDate": "2026-01-01",
+      "location": "Remote",
+      "hours": "Full-time",
+      "summary": "Example software development responsibilities.",
+      "url": "https://example.com/jobs/software-engineer"
+    },
+    {
+      "id": "example-opportunity",
+      "category": "potential",
+      "company": "Example Organization",
+      "title": "Embedded Software Intern",
+      "status": "Interested",
+      "summary": "Example embedded systems opportunity.",
+      "url": "https://example.com/jobs/embedded-intern"
+    }
+  ],
+  "documents": [],
+  "folders": {}
+}

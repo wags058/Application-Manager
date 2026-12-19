@@ -1,0 +1,13 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.idsig
+*.jks
+*.keystore
+*.p12
+**/job-search-data.local.json
+.DS_Store
