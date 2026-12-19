@@ -1,6 +1,6 @@
 # ApplyCtrl
 
-A native Android app for organizing resumes, cover letters, submitted applications, and saved job opportunities.
+A native Android app and optional desktop web version for organizing resumes, cover letters, submitted applications, and saved job opportunities.
 
 ## Features
 
@@ -20,6 +20,10 @@ A native Android app for organizing resumes, cover letters, submitted applicatio
 Keep private job data in your own storage. Update the file in place rather than replacing it with a new file. A local file only reflects local changes, while a cloud provider may provide updated cloud content.
 
 For a command-line debug build, run `./gradlew assembleDebug` (Windows: `gradlew.bat assembleDebug`).
+
+## Desktop version
+
+Run `python -m http.server 8000 --directory desktop` from the repository root and open `http://localhost:8000`. Use **Import data** to load your own JSON file. The web version stores imported data locally in the browser.
 
 ## Data format
 
