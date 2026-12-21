@@ -419,3 +419,9 @@ dialog::backdrop {
     transform:scale(.99);
   }
 }
+
+.job.flagged { background:#fff1f1; border-color:#e5bebe; }
+.job-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.flag-label { display:inline-flex; align-items:center; gap:6px; color:#9e3838; font-size:14px; cursor:pointer; }
+.flag-label input { accent-color:#9e3838; }
+.posting-url p { overflow-wrap:anywhere; user-select:text; }

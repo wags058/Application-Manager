@@ -1,6 +1,6 @@
 {
-  "name": "ApplyCtrl",
-  "short_name": "ApplyCtrl",
+  "name": "Application Manager",
+  "short_name": "Application Manager",
   "id": "./",
   "start_url": "./",
   "scope": "./",

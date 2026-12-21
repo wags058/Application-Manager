@@ -3,6 +3,12 @@ const sync = document.querySelector('#sync');
 const dataInput = document.querySelector('#data-file');
 const message = document.querySelector('#sync-message');
 const storageKey = 'applyctrl.v1';
+const flagKey = 'application-manager.flags.v1';
+let flags = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(flagKey) || '[]');
+  if (Array.isArray(saved)) flags = new Set(saved.filter(id => typeof id === 'string'));
+} catch {}
 let data;
 const sections = {
   resumes: {title:'Resumes', icon:'▤', description:'Open your resume documents'},
@@ -26,7 +32,7 @@ function link(label, url, className='') {
   a.href=url; a.target='_blank'; a.rel='noopener noreferrer'; return a;
 }
 function validate(value) {
-  if (!value || value.schemaVersion!==1 || typeof value.updatedAt!=='string' || !Array.isArray(value.jobs) || !Array.isArray(value.documents)) throw new Error('This is not a valid ApplyCtrl data file.');
+  if (!value || value.schemaVersion!==1 || typeof value.updatedAt!=='string' || !Array.isArray(value.jobs) || !Array.isArray(value.documents)) throw new Error('This is not a valid Application Manager data file.');
   if (value.jobs.length>2000 || value.documents.length>500) throw new Error('The file is too large.');
   const ids = new Set();
   for (const item of [...value.jobs,...value.documents]) {
@@ -70,9 +76,10 @@ function render() {
   function draw() {
     const query=search.value.toLocaleLowerCase().trim();
     const filtered=jobs.filter(j=>[j.company,j.title,j.status,j.location,j.summary].join(' ').toLocaleLowerCase().includes(query));
+    if (section === 'potential') filtered.sort((a,b)=>Number(flags.has(b.id))-Number(flags.has(a.id)));
     list.replaceChildren();
     if (!filtered.length) list.append(node('p','empty',jobs.length?'No matches.':'No jobs in this section.'));
-    for(const job of filtered) list.append(jobCard(job));
+    for(const job of filtered) list.append(jobCard(job, draw));
   }
   search.addEventListener('input',draw);draw();
 }
@@ -80,9 +87,26 @@ function field(parent,label,value) {
   if (typeof value!=='string'||!value.trim())return;
   const row=node('div','detail-field');row.append(node('strong','',label),node('p','',value));parent.append(row);
 }
-function jobCard(job) {
-  const card=node('article','job');
-  card.append(node('div','company',job.company),node('h2','',job.title));
+function jobCard(job, redraw) {
+  const flagged = job.category === 'potential' && flags.has(job.id);
+  const card=node('article','job' + (flagged ? ' flagged' : ''));
+  const heading=node('div','job-heading');
+  heading.append(node('div','company',job.company));
+  if (job.category === 'potential') {
+    const label = node('label','flag-label');
+    const checkbox = node('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = flagged;
+    checkbox.setAttribute('aria-label', 'Flag ' + job.title);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) flags.add(job.id); else flags.delete(job.id);
+      localStorage.setItem(flagKey, JSON.stringify([...flags]));
+      redraw();
+    });
+    label.append(checkbox, node('span','',flagged ? 'Flagged' : 'Flag'));
+    heading.append(label);
+  }
+  card.append(heading,node('h2','',job.title));
   const meta=node('div','job-meta');
   for(const value of [job.location,job.pay,job.appliedDate?'Applied '+job.appliedDate:null].filter(Boolean))meta.append(node('span','',value));
   if(meta.childElementCount)card.append(meta);
@@ -90,6 +114,11 @@ function jobCard(job) {
   const details=node('details');details.append(node('summary','','Position summary'));
   field(details,'Overview / fit',job.summary);field(details,'Responsibilities',job.responsibilities);field(details,'Requirements',job.requirements);
   field(details,'Schedule',job.hours);field(details,'Compensation',job.pay);field(details,'Deadline / timing',job.timing);field(details,'Priority',job.priority);field(details,'Referral',job.referral);field(details,'Notes',job.notes);field(details,'Listing verification',job.verification);
+  if (urlIsSafe(job.url)) {
+    const urlField = node('div','detail-field posting-url');
+    urlField.append(node('strong','','Job posting URL'),node('p','',job.url));
+    details.append(urlField);
+  }
   const source=link('Reference listing',job.source);if(source&&job.source!==job.url)details.append(source);
   card.append(details);
   const posting=link(job.linkLabel||'Open job posting',job.url,'primary');card.append(posting||node('span','missing','Direct posting link unavailable'));return card;

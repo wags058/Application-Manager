@@ -1,4 +1,4 @@
-const CACHE='applyctrl-shell-v2';
+const CACHE='applyctrl-shell-v3';
 const ASSETS=['./','./index.html','./style.css','./app.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./job-search-data.json'];
 self.addEventListener('install', event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('applyctrl-shell-')&&key!==CACHE).map(key=>caches.delete(key))))));
