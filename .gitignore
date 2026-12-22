@@ -11,3 +11,12 @@ local.properties
 *.p12
 **/job-search-data.local.json
 .DS_Store
+
+# Native Windows local build and release materials
+windows/*.exe
+windows/*.amupdate
+windows/*.pem
+windows/modulus
+windows/data.json
+windows/Resume-preview.png
+**/Application-flags.local.txt

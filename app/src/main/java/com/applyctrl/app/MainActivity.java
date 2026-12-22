@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
         }
         if (state != null) section = state.getString("section", "home");
         render();
+        if(state==null&&prefs.contains(FLAGS_URI))syncKnownFlags(false);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -179,6 +180,7 @@ public class MainActivity extends Activity {
         updateButton.setPadding(dp(10), dp(12), 0, dp(12));
         updateButton.setEnabled(!importing);
         updateButton.setOnClickListener(v -> updateFromSource());
+        updateButton.setOnLongClickListener(v->{connectFlags();return true;});
         toolbar.addView(updateButton);
         shell.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         scroll = new ScrollView(this);
@@ -224,6 +226,7 @@ public class MainActivity extends Activity {
         add(body,text("App version " + installedVersionName(),14,MUTED,false),12);
         add(body,tap("Choose data source",false,()->connectSource()),0);
         add(body,tap("Choose app update source",false,()->chooseApk()),0);
+        add(body,tap("Connect shared flags",false,()->connectFlags()),0);
     }
     private void tile(String title, String description, String symbol, int count, String target, int iconColor, int iconInk) {
         LinearLayout card = horizontal();card.setBackground(rounded(WHITE,LINE,17));card.setPadding(dp(15),dp(17),dp(15),dp(17));
@@ -351,7 +354,7 @@ public class MainActivity extends Activity {
             flag.setOnCheckedChangeListener((button, checked) -> {
                 if (checked) flaggedJobs.add(id);
                 else flaggedJobs.remove(id);
-                prefs.edit().putStringSet("flagged-job-ids", new HashSet<>(flaggedJobs)).apply();
+                saveFlag(id,checked);
                 onFlagChange.run();
             });
             heading.addView(flag, new LinearLayout.LayoutParams(-2, -2));
@@ -431,8 +434,97 @@ public class MainActivity extends Activity {
         }
         return false;
     }
+    private static final String FLAGS_URI="flag-file", LEDGER="flag-ledger", IDS="flagged-job-ids";
+    private static final int FLAGS_PICKER=203;
+    private static final Object FLAGS_LOCK=new Object(), PROVIDER_LOCK=new Object();
+    private FlagLedger currentFlags(){
+        return FlagLedger.load(prefs.getString(LEDGER,null),prefs.getStringSet(IDS,new HashSet<>()));
+    }
+    private void saveFlag(String id,boolean checked){
+        synchronized(FLAGS_LOCK){
+            FlagLedger ledger=currentFlags();
+            ledger.set(id,checked,System.currentTimeMillis());
+            prefs.edit().putString(LEDGER,ledger.pack()).putStringSet(IDS,ledger.active()).apply();
+        }
+        syncKnownFlags(false);
+    }
+    private void connectFlags(){
+        new AlertDialog.Builder(this).setTitle("Sync flags with Windows")
+          .setMessage("Choose Application-flags.txt in the shared job-data folder using a writable file provider. Your saved flags will merge with your Windows PC. Long-press Update to reconnect.")
+          .setNegativeButton("Later",null)
+          .setPositiveButton("Choose file",(dialog,which)->{
+              Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                  .setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|
+                          Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+              try{startActivityForResult(pick,FLAGS_PICKER);}
+              catch(Exception e){toast("File picker unavailable. Flags kept on this phone.");}
+          }).show();
+    }
+    private void syncKnownFlags(boolean prompt){
+        String saved=prefs.getString(FLAGS_URI,null);
+        if(saved!=null)syncFlags(Uri.parse(saved),false,prompt);
+        else if(prompt)connectFlags();
+    }
+    private String readFlags(Uri uri)throws Exception{
+        try(InputStream in=getContentResolver().openInputStream(uri)){return read(in);}
+    }
+    private void syncFlags(Uri uri,boolean linking,boolean report){
+        if(!isDocumentUri(uri)){toast("Choose Application-flags.txt from an accessible file provider.");return;}
+        io.execute(()->{
+            try{
+                synchronized(PROVIDER_LOCK){
+                    if(linking){
+                        try(android.database.Cursor c=getContentResolver().query(uri,
+                                new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+                            if(c==null||!c.moveToFirst()||!"Application-flags.txt".equals(c.getString(0)))
+                                throw new IllegalArgumentException();
+                        }
+                    }
+                    String remote=readFlags(uri);
+                    FlagLedger merged;
+                    synchronized(FLAGS_LOCK){merged=currentFlags();}
+                    merged.merge(remote);
+                    String packed=merged.pack();
+                    if(!packed.trim().equals(remote.trim())){
+                        if(!remote.equals(readFlags(uri)))throw new java.io.IOException();
+                        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+                            if(out==null)throw new java.io.IOException();
+                            out.write(packed.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                    }
+                    synchronized(FLAGS_LOCK){
+                        // Preserve toggles made while the provider was reading or uploading.
+                        FlagLedger latest=currentFlags();
+                        latest.merge(packed);
+                        SharedPreferences.Editor edit=prefs.edit().putString(LEDGER,latest.pack())
+                                .putStringSet(IDS,latest.active());
+                        if(linking)edit.putString(FLAGS_URI,uri.toString());
+                        if(!edit.commit())throw new java.io.IOException();
+                    }
+                }
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    Set<String> active=prefs.getStringSet(IDS,new HashSet<>());
+                    if(!flaggedJobs.equals(active)){
+                        flaggedJobs.clear();flaggedJobs.addAll(active);
+                        if("potential".equals(section))render();
+                    }
+                    if(linking)toast("Flags linked. Tap Update on Windows after the file syncs.");
+                });
+            }catch(Exception error){
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing())return;
+                    if(linking||report)new AlertDialog.Builder(this).setTitle("Flags saved on phone")
+                        .setMessage("Could not sync. Check file provider access and select Application-flags.txt.")
+                        .setNegativeButton("Later",null).setPositiveButton("Reconnect",(d,w)->connectFlags()).show();
+                    else toast("Flags saved locally. Tap Update to retry.");
+                });
+            }
+        });
+    }
     private void updateFromSource() {
         if(importing)return;
+        if(prefs.contains(FLAGS_URI))syncKnownFlags(true);
         String remembered=prefs.getString("dataUri",null);
         Uri uri=remembered==null?null:Uri.parse(remembered);
         if(isDocumentUri(uri)&&hasReadGrant(uri)){importData(uri,false);return;}
@@ -455,6 +547,17 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent intent) {
         super.onActivityResult(request,result,intent);
+        if(request==FLAGS_PICKER){
+            if(result!=RESULT_OK||intent==null||intent.getData()==null)return;
+            Uri target=intent.getData();
+            if(!isDocumentUri(target)){toast("Choose the shared flags file.");return;}
+            int rights=intent.getFlags()&(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            if((rights&Intent.FLAG_GRANT_WRITE_URI_PERMISSION)==0){toast("Choose a writable shared flags file.");return;}
+            try{getContentResolver().takePersistableUriPermission(target,rights);}
+            catch(SecurityException e){toast("Your file provider may ask you to reconnect.");}
+            syncFlags(target,true,true);
+            return;
+        }
         if (request == INSTALL_SETTINGS) {
             resumePendingInstall();
             return;
